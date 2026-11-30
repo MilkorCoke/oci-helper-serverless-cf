@@ -1,4 +1,4 @@
-name = "oci-helper-serverless"
+  name = "oci-helper-serverless"
 main = "dist/index.js"
 compatibility_date = "2026-09-01"
 compatibility_flags = ["nodejs_compat"]
@@ -19,7 +19,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "oci-helper-serverless"
-database_id = "b7440ae6-5fdd-473e-bb92-fa69f2de1005"
+database_id = "eecae498-617a-4c8d-9897-ec96732b0e2f"
 migrations_dir = "migrations"
 
 [[durable_objects.bindings]]
