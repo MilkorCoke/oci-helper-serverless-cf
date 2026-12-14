@@ -1,0 +1,75 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    # Run every Monday at 03:00 UTC (11:00 Beijing Time)
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    name: Sync with Yohann0617/oci-helper-serverless-cf
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and open PR if updated
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git remote add upstream https://github.com/Yohann0617/oci-helper-serverless-cf.git
+          git fetch upstream main
+
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          if [ "$BEHIND" -eq 0 ]; then
+            echo "Already up to date with upstream/main."
+            exit 0
+          fi
+
+          BRANCH="chore/sync-upstream"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          if ! git merge --no-edit upstream/main; then
+            # Preserve custom D1 database_id in wrangler.toml if upstream modified it
+            if git diff --name-only --diff-filter=U | grep -qx "wrangler.toml"; then
+              git checkout --ours wrangler.toml
+              git add wrangler.toml
+            fi
+            if git diff --name-only --diff-filter=U | grep -q .; then
+              echo "::error::Unresolved merge conflicts with upstream/main:"
+              git diff --name-only --diff-filter=U
+              exit 1
+            fi
+            git commit --no-edit
+          fi
+
+          git push --force-with-lease origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$EXISTING_PR" ]; then
+            PR_BODY=$(cat <<'EOF'
+          本 PR 由 GitHub Actions 自动同步上游 `Yohann0617/oci-helper-serverless-cf` 的最新更新，并自动保留当前仓库 `wrangler.toml` 中的自定义配置。
+          EOF
+            )
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: 同步上游 oci-helper-serverless-cf 更新" \
+              --body "$PR_BODY"
+          else
+            echo "Updated existing PR #$EXISTING_PR"
+          fi

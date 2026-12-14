@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Worker Bundle & Config
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate JSON, Worker bundle, assets, and migrations
+        run: |
+          node -e '
+            const fs = require("fs");
+            for (const f of ["package.json", "version.json"]) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+              console.log("[ok] Valid JSON:", f);
+            }
+            for (const req of ["wrangler.toml", "dist/index.js", "web-dist/index.html", "migrations/0001_init.sql"]) {
+              if (!fs.existsSync(req) || fs.statSync(req).size === 0) {
+                throw new Error(`Missing or empty required file: ${req}`);
+              }
+              console.log("[ok] Present:", req);
+            }
+            const ver = JSON.parse(fs.readFileSync("version.json", "utf8"));
+            console.log("[ok] Bundle version:", ver.version);
+          '
+
+      - name: Syntax check Worker entrypoint
+        run: |
+          node --check dist/index.js
+          echo "[ok] dist/index.js syntax valid"
